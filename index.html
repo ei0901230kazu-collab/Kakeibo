@@ -1,0 +1,509 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>家計簿アプリ（修正版）</title>
+    <link rel="manifest" href="/manifest.webmanifest">
+    <meta name="theme-color" content="#2d65f2">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <link rel="apple-touch-icon" href="/icons/icon-192.png">
+    <style>
+      :root {
+        font-family: "Hiragino Kaku Gothic ProN", "Yu Gothic", sans-serif;
+        color: #1b1d22;
+        background: #f4f6fb;
+        --color-income: #2d65f2;
+        --color-expense: #d33131;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      body {
+        margin: 0;
+      }
+
+      .container {
+        width: min(920px, 100%);
+        margin: 0 auto;
+        padding: 20px 14px 36px;
+      }
+
+      .card {
+        background: #fff;
+        border-radius: 12px;
+        padding: 16px;
+        margin-bottom: 14px;
+        box-shadow: 0 2px 10px rgba(0, 0, 0, 0.08);
+      }
+
+      .page-header p {
+        margin-bottom: 0;
+      }
+
+      h1, h2 { margin-top: 0; }
+      
+      h2 {
+        font-size: 1.25rem;
+        margin-bottom: 1rem;
+        border-bottom: 2px solid #f4f6fb;
+        padding-bottom: 0.5rem;
+      }
+
+      /* フォーム周り */
+      .expense-form {
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+      }
+
+      .field {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+      }
+      
+      .radio-group {
+        flex-direction: row;
+        gap: 20px;
+        align-items: center;
+      }
+      
+      .radio-label {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        cursor: pointer;
+        font-weight: normal;
+      }
+
+      label { font-weight: 700; }
+
+      input[type="text"],
+      input[type="number"],
+      input[type="date"],
+      input[type="month"],
+      button {
+        border-radius: 8px;
+        border: 1px solid #c7d0df;
+        padding: 10px;
+        font-size: 14px;
+      }
+
+      /* ボタン設定 */
+      .primary-button {
+        background: #2d65f2;
+        color: #fff;
+        border-color: #2d65f2;
+        cursor: pointer;
+        font-weight: 700;
+        width: 100%;
+        padding: 12px;
+      }
+      
+      .primary-button:active {
+        background: #1f4cbc;
+      }
+
+      .delete-button {
+        background: #fff;
+        color: #666;
+        border: 1px solid #ddd;
+        padding: 6px 12px;
+        cursor: pointer;
+        font-size: 12px;
+      }
+
+      .form-error {
+        margin: 0;
+        color: #d33131;
+        min-height: 1.2em;
+        font-size: 13px;
+        font-weight: bold;
+      }
+
+      /* テーブル・集計 */
+      .table-wrap { overflow-x: auto; }
+      table { width: 100%; border-collapse: collapse; margin-top: 10px; }
+      th, td { text-align: left; padding: 10px 8px; border-bottom: 1px solid #e4e9f2; white-space: nowrap; }
+      th { font-size: 0.85rem; color: #687486; }
+      .empty { color: #687486; text-align: center; padding: 20px; }
+
+      .amount-income { color: var(--color-income); font-weight: 700; }
+      .amount-expense { color: var(--color-expense); font-weight: 700; }
+
+      .summary-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+        gap: 12px;
+        margin-bottom: 20px;
+      }
+      .summary-item { background: #f8f9fc; padding: 12px; border-radius: 8px; text-align: center; }
+      .summary-label { font-size: 0.8rem; color: #687486; display: block; margin-bottom: 4px; }
+      .summary-value { font-size: 1.1rem; font-weight: 700; }
+
+      .total-asset-card {
+        background: #2d65f2;
+        color: #fff;
+        text-align: center;
+      }
+      .total-asset-card h2 {
+        border: none; margin-bottom: 0.5rem; color: rgba(255, 255, 255, 0.9); font-size: 1rem;
+      }
+      .total-asset-amount { font-size: 2rem; font-weight: 700; }
+    </style>
+  </head>
+  <body>
+    <main class="container">
+      <header class="page-header card">
+        <h1>家計簿アプリ</h1>
+        <p>収入と支出を記録して、毎月の収支と現在の総資産を管理できます。</p>
+      </header>
+
+      <section class="card total-asset-card">
+        <h2>現在の累計収支（総資産）</h2>
+        <div id="grand-total" class="total-asset-amount">0 円</div>
+      </section>
+
+      <section class="card">
+        <h2>入出金の記録</h2>
+        <div class="expense-form">
+          <div class="field radio-group">
+            <label class="radio-label">
+              <input type="radio" name="type" value="expense" checked> 支出
+            </label>
+            <label class="radio-label">
+              <input type="radio" name="type" value="income"> 収入
+            </label>
+          </div>
+
+          <div class="field">
+            <label for="date">日付</label>
+            <input id="date" type="date" />
+          </div>
+
+          <div class="field">
+            <label for="category">ジャンル</label>
+            <input id="category" type="text" placeholder="例: 食費、給料" />
+          </div>
+
+          <div class="field">
+            <label for="amount">金額（円）</label>
+            <input id="amount" type="number" min="1" step="1" placeholder="例: 1200" />
+          </div>
+
+          <p id="form-error" class="form-error"></p>
+          
+          <button id="add-button" type="button" class="primary-button">記録する</button>
+        </div>
+      </section>
+
+      <section class="card">
+        <h2>月ごとの集計</h2>
+        <div class="field month-field" style="margin-bottom: 16px;">
+          <label for="target-month">集計対象月</label>
+          <input id="target-month" type="month" />
+        </div>
+
+        <div class="summary-grid">
+          <div class="summary-item">
+            <span class="summary-label">収入</span>
+            <span id="month-income" class="summary-value amount-income">0</span>
+          </div>
+          <div class="summary-item">
+            <span class="summary-label">支出</span>
+            <span id="month-expense" class="summary-value amount-expense">0</span>
+          </div>
+          <div class="summary-item">
+            <span class="summary-label">収支差引</span>
+            <span id="month-balance" class="summary-value">0</span>
+          </div>
+        </div>
+
+        <h3>ジャンル別内訳（支出）</h3>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>ジャンル</th>
+                <th>金額</th>
+              </tr>
+            </thead>
+            <tbody id="category-summary"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="card">
+        <h2>記録一覧</h2>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>日付</th>
+                <th>種類</th>
+                <th>ジャンル</th>
+                <th>金額</th>
+                <th>操作</th>
+              </tr>
+            </thead>
+            <tbody id="transaction-list"></tbody>
+          </table>
+        </div>
+      </section>
+    </main>
+
+    <script>
+      var STORAGE_KEY = "kakeibo-expenses-single";
+
+      // フォーム要素の取得
+      var dateInput = document.getElementById("date");
+      var categoryInput = document.getElementById("category");
+      var amountInput = document.getElementById("amount");
+      var typeInputs = document.getElementsByName("type");
+      var formError = document.getElementById("form-error");
+      var addButton = document.getElementById("add-button");
+      
+      var transactionList = document.getElementById("transaction-list");
+      
+      var targetMonthInput = document.getElementById("target-month");
+      var monthIncomeEl = document.getElementById("month-income");
+      var monthExpenseEl = document.getElementById("month-expense");
+      var monthBalanceEl = document.getElementById("month-balance");
+      var categorySummary = document.getElementById("category-summary");
+      var grandTotalEl = document.getElementById("grand-total");
+
+      var transactions = loadTransactions();
+
+      initialize();
+
+      function initialize() {
+        var today = new Date();
+        dateInput.value = toDateInputValue(today);
+        targetMonthInput.value = toMonthInputValue(today);
+
+        // ボタンのクリックイベントに変更（submitではないので画面遷移しません）
+        addButton.addEventListener("click", onAddTransaction);
+        
+        transactionList.addEventListener("click", onClickList);
+        targetMonthInput.addEventListener("change", renderAll);
+
+        renderAll();
+      }
+
+      function onAddTransaction() {
+        // 入力値の取得
+        var date = dateInput.value;
+        var category = trimText(categoryInput.value);
+        var amount = parseInt(amountInput.value, 10);
+        var type = getSelectedType();
+
+        // バリデーション
+        if (!date || !category || !isFinite(amount) || amount <= 0) {
+          formError.textContent = "※ 日付・ジャンル・金額（1円以上）をすべて入力してください。";
+          return;
+        }
+
+        formError.textContent = "";
+
+        // データの追加
+        transactions.push({
+          id: createId(),
+          date: date,
+          category: category,
+          amount: amount,
+          type: type
+        });
+
+        saveTransactions(transactions);
+        
+        // 入力欄のクリア
+        categoryInput.value = "";
+        amountInput.value = "";
+        
+        // 再描画
+        renderAll();
+      }
+
+      function onClickList(event) {
+        var target = event.target;
+        if (!target || !target.classList.contains("delete-button")) {
+          return;
+        }
+
+        var id = target.getAttribute("data-id");
+        if (!id) return;
+        
+        if(!confirm("この記録を削除してもよろしいですか？")) return;
+
+        transactions = transactions.filter(function (t) {
+          return t.id !== id;
+        });
+
+        saveTransactions(transactions);
+        renderAll();
+      }
+
+      function renderAll() {
+        renderList();
+        renderMonthlySummary();
+        renderGrandTotal();
+      }
+
+      function renderList() {
+        if (!transactions.length) {
+          transactionList.innerHTML = '<tr><td colspan="5" class="empty">記録がありません。</td></tr>';
+          return;
+        }
+
+        var sorted = transactions.slice().sort(function (a, b) {
+          return b.date.localeCompare(a.date);
+        });
+
+        var rows = sorted.map(function (t) {
+          var isIncome = t.type === 'income';
+          var amountClass = isIncome ? 'amount-income' : 'amount-expense';
+          var sign = isIncome ? '+' : '-';
+          var typeLabel = isIncome ? '収入' : '支出';
+          var typeBg = isIncome ? '#e6f0ff' : '#fff0f0';
+          var typeColor = isIncome ? '#2d65f2' : '#d33131';
+          
+          return [
+            "<tr>",
+            "<td>" + escapeHtml(t.date) + "</td>",
+            "<td><span style='font-size:12px; padding:2px 6px; border-radius:4px; background:" + typeBg + "; color:" + typeColor + "'>" + typeLabel + "</span></td>",
+            "<td>" + escapeHtml(t.category) + "</td>",
+            "<td class='" + amountClass + "'>" + sign + Number(t.amount).toLocaleString() + "</td>",
+            '<td><button class="delete-button" data-id="' + escapeHtml(t.id) + '">削除</button></td>',
+            "</tr>"
+          ].join("");
+        });
+
+        transactionList.innerHTML = rows.join("");
+      }
+
+      function renderMonthlySummary() {
+        var targetMonth = targetMonthInput.value;
+        if (!targetMonth) {
+          categorySummary.innerHTML = "";
+          return;
+        }
+
+        var monthlyData = transactions.filter(function (t) {
+          return String(t.date).indexOf(targetMonth) === 0;
+        });
+
+        var totalIncome = 0;
+        var totalExpense = 0;
+        var expenseByCategory = {};
+
+        monthlyData.forEach(function(t) {
+          var amt = Number(t.amount);
+          if (t.type === 'income') {
+            totalIncome += amt;
+          } else {
+            totalExpense += amt;
+            if (!expenseByCategory[t.category]) {
+              expenseByCategory[t.category] = 0;
+            }
+            expenseByCategory[t.category] += amt;
+          }
+        });
+
+        var balance = totalIncome - totalExpense;
+
+        monthIncomeEl.textContent = "+ " + totalIncome.toLocaleString();
+        monthExpenseEl.textContent = "- " + totalExpense.toLocaleString();
+        
+        monthBalanceEl.textContent = (balance > 0 ? "+ " : "") + balance.toLocaleString();
+        monthBalanceEl.style.color = balance >= 0 ? '#2d65f2' : '#d33131';
+
+        var entries = Object.entries(expenseByCategory).sort(function (a, b) {
+          return b[1] - a[1];
+        });
+
+        if (!entries.length) {
+          categorySummary.innerHTML = '<tr><td colspan="2" class="empty">この月の支出はありません。</td></tr>';
+          return;
+        }
+
+        var summaryRows = entries.map(function (entry) {
+          return "<tr><td>" + escapeHtml(entry[0]) + "</td><td>" + Number(entry[1]).toLocaleString() + "</td></tr>";
+        });
+
+        categorySummary.innerHTML = summaryRows.join("");
+      }
+
+      function renderGrandTotal() {
+        var total = transactions.reduce(function(sum, t) {
+          var amt = Number(t.amount);
+          return t.type === 'income' ? sum + amt : sum - amt;
+        }, 0);
+
+        grandTotalEl.textContent = total.toLocaleString() + " 円";
+      }
+
+      function loadTransactions() {
+        try {
+          var raw = localStorage.getItem(STORAGE_KEY);
+          if (!raw) return [];
+          var parsed = JSON.parse(raw);
+          if (!Array.isArray(parsed)) return [];
+          return parsed.filter(function (t) {
+            return t && t.id && t.date && t.category && isFinite(Number(t.amount));
+          }).map(function (t) {
+            return {
+              id: String(t.id),
+              date: String(t.date),
+              category: String(t.category),
+              amount: Number(t.amount),
+              type: (t.type === 'income' || t.type === 'expense') ? t.type : 'expense'
+            };
+          });
+        } catch (error) { return []; }
+      }
+
+      function saveTransactions(data) {
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+        } catch(e) {
+          alert("保存に失敗しました。シークレットモードでは保存されない場合があります。");
+        }
+      }
+
+      function getSelectedType() {
+        for (var i = 0; i < typeInputs.length; i++) {
+          if (typeInputs[i].checked) return typeInputs[i].value;
+        }
+        return 'expense';
+      }
+
+      function trimText(text) { return String(text).replace(/^\s+|\s+$/g, ""); }
+      function createId() { return "t-" + Date.now() + "-" + Math.floor(Math.random() * 1000000); }
+      function toDateInputValue(date) {
+        var year = date.getFullYear();
+        var month = String(date.getMonth() + 1).padStart(2, "0");
+        var day = String(date.getDate()).padStart(2, "0");
+        return year + "-" + month + "-" + day;
+      }
+      function toMonthInputValue(date) {
+        var year = date.getFullYear();
+        var month = String(date.getMonth() + 1).padStart(2, "0");
+        return year + "-" + month;
+      }
+      function escapeHtml(value) {
+        return String(value).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#039;");
+      }
+    </script>
+    <script>
+      if ('serviceWorker' in navigator) {
+        window.addEventListener('load', () => {
+          navigator.serviceWorker.register('/sw.js').catch(console.error);
+        });
+      }
+    </script>
+  </body>
+</html>
